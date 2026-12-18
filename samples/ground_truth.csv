@@ -1,0 +1,12 @@
+file,vendor,invoice_number,date,currency,subtotal,tax,total,expected_validation,note
+inv_02_shree_electronics_nov.pdf,Shree Electronics,SE/2026/0871,2026-11-05,INR,10794.00,1942.92,12736.92,PASS,
+inv_03_patil_stationers_oct.pdf,Patil Stationers,PS-5520,2026-10-18,INR,4600.00,552.00,5152.00,PASS,
+inv_04_technova_usd_sep.pdf,TechNova Solutions Inc.,TN-2026-00391,2026-09-22,USD,398.00,28.85,426.85,PASS,
+inv_05_deshmukh_traders_dec.pdf,Deshmukh Traders,DT/1109,2026-12-02,INR,28400.00,1420.00,29820.00,PASS,
+rcpt_06_green_valley_dec.pdf,Green Valley Groceries,GV-30471,2026-12-14,INR,731.00,36.55,767.55,PASS,
+bad_07_subtotal_mismatch.pdf,Kulkarni Hardware,KH-2026-233,2026-11-20,INR,29000.00,5328.00,34220.00,FAIL,stated subtotal does not match line items
+bad_08_future_date.pdf,Joshi Printing Press,JPP-884,2027-06-15,INR,6200.00,1116.00,7316.00,FAIL,date is in the future
+bad_09_missing_date.pdf,Mane Agro Services,MAS-77,,INR,27500.00,1375.00,28875.00,FAIL,invoice date missing
+bad_10_tax_total_mismatch.pdf,Bagwan Medicals,BM/2026/412,2026-12-08,INR,13250.00,1590.00,14000.00,FAIL,subtotal + tax does not equal total
+dup_11_shree_electronics_copy.pdf,Shree Electronics,SE/2026/0871,2026-11-05,INR,10794.00,1942.92,12736.92,FAIL,duplicate of inv_02 (upload inv_02 first)
+scan_12_patil_blurry_photo.jpg,Patil Stationers,PS-5520,2026-10-18,INR,7350.00,882.00,8232.00,PASS,blurry rotated photo of inv_03 (tests robustness; will be a duplicate if inv_03 already uploaded)

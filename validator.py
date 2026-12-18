@@ -25,6 +25,9 @@ class ValidationChecks:
     subtotal_tax_total: bool
     date_valid: bool
     not_duplicate: bool
+    vendor_present: bool = True
+    has_line_items: bool = True
+    total_positive: bool = True
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,9 @@ class ValidationResult:
             subtotal_tax_total=True,
             date_valid=True,
             not_duplicate=True,
+            vendor_present=True,
+            has_line_items=True,
+            total_positive=True,
         )
     )
     computed_subtotal: float | None = None
@@ -100,10 +106,13 @@ def validate_invoice(
     """Validate an extracted invoice/receipt dictionary in plain Python.
 
     Checks performed:
-      1. Line item amounts sum to ``subtotal`` (within ``tolerance``).
-      2. ``subtotal + tax`` equals ``total`` (within ``tolerance``).
-      3. ``date`` is a valid ``YYYY-MM-DD`` calendar date and not in the future.
-      4. The ``vendor_name`` + ``invoice_number`` pair is not a duplicate of an
+      1. ``vendor_name`` is present and non-empty.
+      2. At least one line item is present and line item amounts sum to
+         ``subtotal`` (within ``tolerance``).
+      3. ``total`` is greater than 0 and ``subtotal + tax`` equals ``total``
+         (within ``tolerance``).
+      4. ``date`` is a valid ``YYYY-MM-DD`` calendar date and not in the future.
+      5. The ``vendor_name`` + ``invoice_number`` pair is not a duplicate of an
          already saved document.
     """
     issues: list[str] = []
@@ -119,18 +128,33 @@ def validate_invoice(
                 subtotal_tax_total=False,
                 date_valid=False,
                 not_duplicate=True,
+                vendor_present=False,
+                has_line_items=False,
+                total_positive=False,
             ),
         )
 
-    # 1. Line item amounts add up to subtotal
+    # 1. Vendor name is present
+    vendor_name = str(data.get("vendor_name") or "").strip()
+    vendor_present_ok = bool(vendor_name)
+    if not vendor_present_ok:
+        issues.append("Vendor name is missing.")
+
+    # 2. Line items exist and amounts add up to subtotal
     raw_items = data.get("line_items")
     subtotal = _to_decimal(data.get("subtotal"))
     computed_subtotal_dec: Decimal | None = None
     line_items_ok = True
+    has_line_items_ok = True
 
     if not isinstance(raw_items, list):
         line_items_ok = False
+        has_line_items_ok = False
         issues.append("Line items field is missing or not a list.")
+    elif len(raw_items) == 0:
+        has_line_items_ok = False
+        computed_subtotal_dec = Decimal("0")
+        issues.append("No line items found.")
     else:
         running_sum = Decimal("0")
         invalid_rows: list[int] = []
@@ -165,11 +189,18 @@ def validate_invoice(
                 f"(difference: {sign}{_fmt_money(diff)})."
             )
 
-    # 2. subtotal + tax equals total
+    # 3. total > 0 and subtotal + tax equals total
     tax = _to_decimal(data.get("tax"))
     total = _to_decimal(data.get("total"))
     computed_total_dec: Decimal | None = None
     subtotal_tax_ok = True
+    total_positive_ok = True
+
+    if total is not None and total <= Decimal("0"):
+        total_positive_ok = False
+        issues.append(f"Total must be greater than 0 (got {_fmt_money(total)}).")
+    elif total is None:
+        total_positive_ok = False
 
     missing_totals: list[str] = []
     if subtotal is None:
@@ -199,7 +230,7 @@ def validate_invoice(
                 f"total {_fmt_money(total)} (difference: {sign}{_fmt_money(total_diff)})."
             )
 
-    # 3. Date is valid YYYY-MM-DD and not in the future
+    # 4. Date is valid YYYY-MM-DD and not in the future
     raw_date = str(data.get("date") or "").strip()
     reference_today = today or date.today()
     date_ok = True
@@ -226,14 +257,14 @@ def validate_invoice(
                     f"(today is {reference_today.isoformat()})."
                 )
 
-    # 4. Duplicate check (vendor_name + invoice_number)
+    # 5. Duplicate check (vendor_name + invoice_number)
     duplicate_flagged = bool(is_duplicate or existing_duplicate is not None)
     duplicate_of_id: int | None = None
     not_duplicate_ok = True
 
     if duplicate_flagged:
         not_duplicate_ok = False
-        vendor_label = str(data.get("vendor_name") or "").strip() or "Unknown vendor"
+        vendor_label = vendor_name or "Unknown vendor"
         invoice_label = str(data.get("invoice_number") or "").strip() or "Unknown #"
         if existing_duplicate and existing_duplicate.get("id") is not None:
             duplicate_of_id = int(existing_duplicate["id"])
@@ -249,7 +280,15 @@ def validate_invoice(
             f"with invoice number '{invoice_label}'{detail}."
         )
 
-    passed = line_items_ok and subtotal_tax_ok and date_ok and not_duplicate_ok
+    passed = (
+        vendor_present_ok
+        and has_line_items_ok
+        and line_items_ok
+        and total_positive_ok
+        and subtotal_tax_ok
+        and date_ok
+        and not_duplicate_ok
+    )
     return ValidationResult(
         passed=passed,
         status="PASS" if passed else "FAIL",
@@ -260,6 +299,9 @@ def validate_invoice(
             subtotal_tax_total=subtotal_tax_ok,
             date_valid=date_ok,
             not_duplicate=not_duplicate_ok,
+            vendor_present=vendor_present_ok,
+            has_line_items=has_line_items_ok,
+            total_positive=total_positive_ok,
         ),
         computed_subtotal=(
             float(computed_subtotal_dec.quantize(TWO_PLACES, rounding=ROUND_HALF_UP))

@@ -75,6 +75,19 @@ def _format_money(amount: float, currency: str) -> str:
     return f"{code} {amount:,.2f}"
 
 
+def _to_float(value: Any, default: float = 0.0) -> float:
+    if value is None or isinstance(value, bool):
+        return default
+    if isinstance(value, str):
+        value = value.strip().replace(",", "")
+        if not value:
+            return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _render_document_card(entry: dict[str, Any]) -> None:
     """Display an extracted document, its validation badge/issues, and line items."""
     data = entry["data"]
@@ -150,6 +163,7 @@ def render_extract_page() -> None:
     if run_clicked and uploaded_files:
         results: list[dict[str, Any]] = []
         errors_list: list[dict[str, str]] = []
+        warnings_list: list[str] = []
         progress = st.progress(0.0, text="Starting extraction...")
 
         total_files = len(uploaded_files)
@@ -186,8 +200,14 @@ def render_extract_page() -> None:
                 )
                 continue
 
+            vendor_name = str(extracted.get("vendor_name") or "").strip()
+            total_amount = _to_float(extracted.get("total"), 0.0)
+            if not vendor_name and total_amount <= 0:
+                warnings_list.append(uploaded.name)
+                continue
+
             existing = find_duplicate(
-                extracted.get("vendor_name", ""),
+                vendor_name,
                 extracted.get("invoice_number", ""),
             )
             validation = validate_invoice(extracted, existing_duplicate=existing)
@@ -210,6 +230,11 @@ def render_extract_page() -> None:
         progress.progress(1.0, text="Processing complete.")
         st.session_state["last_batch_results"] = results
         st.session_state["last_batch_errors"] = errors_list
+        st.session_state["last_batch_warnings"] = warnings_list
+
+    batch_warnings = st.session_state.get("last_batch_warnings", [])
+    for warned_file in batch_warnings:
+        st.warning(f"**{warned_file}** — This doesn't look like an invoice.")
 
     batch_errors = st.session_state.get("last_batch_errors", [])
     for err in batch_errors:
