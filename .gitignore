@@ -1,0 +1,28 @@
+# Environment & secrets
+.env
+.env*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+
+# SQLite database files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# Node / Web preview
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
